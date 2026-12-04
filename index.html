@@ -81,6 +81,32 @@
   .chip.enviado{background:#E8E0CF;color:var(--dorado-profundo)}
   .chip.aprobado{background:#D7E8E0;color:var(--ok)}
   .chip.rechazado{background:#EDD8D8;color:var(--alerta)}
+  /* ---------- Cobros ---------- */
+  .chip.cobro-sin{background:var(--piedra);color:var(--texto-sec)}
+  .chip.cobro-parcial{background:#F5E6C4;color:#8A5A12}
+  .chip.cobro-cobrado{background:#D7E8E0;color:var(--ok)}
+  .pcard .saldo{font-size:12.5px;font-weight:600;color:#8A5A12;align-self:center}
+  .por-cobrar{display:none;background:var(--card);border:1px solid var(--borde);border-left:4px solid var(--dorado);border-radius:12px;padding:12px 16px;margin-bottom:18px;font-size:14px;box-shadow:var(--shadow-sm)}
+  .por-cobrar.show{display:block}
+  .por-cobrar b{font-size:17px}
+  .cobros-hint{font-size:13px;color:var(--texto-sec)}
+  aside.con-cobros .totals{position:static}
+  #cobros-panel[hidden],#cobros-panel [hidden]{display:none!important}
+  .cobros .line{display:flex;justify-content:space-between;font-size:14px;padding:7px 0;color:var(--texto-sec)}
+  .cobros .line span:last-child{color:var(--texto);font-weight:500}
+  .cobros .line.grand{border-top:1px solid var(--borde);margin-top:6px;padding-top:13px;font-size:17px}
+  .cobros .line.grand span{color:var(--texto);font-weight:600}
+  .cobro-row{display:grid;grid-template-columns:1fr auto 28px;gap:4px 10px;align-items:center;padding:8px 0;border-bottom:1px solid #EDE8DE;font-size:13px}
+  .cobro-row .cuando{color:var(--texto)}
+  .cobro-row .cuando small{color:var(--texto-sec)}
+  .cobro-row .monto{font-weight:600;white-space:nowrap}
+  .cobro-row .nota{grid-column:1 / 3;font-size:12px;color:var(--texto-sec);word-break:break-word}
+  .cobros-vacio{font-size:13px;color:var(--texto-sec);padding:6px 0 10px}
+  .cobro-form{border:1px dashed var(--borde);border-radius:10px;padding:12px;margin:10px 0}
+  .cobro-form .acciones{display:flex;gap:8px;flex-wrap:wrap}
+  .cobros-resumen{margin-top:12px}
+  .cobro-alerta{display:none;margin-top:10px;background:#F5E6C4;color:#8A5A12;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:600}
+  .cobro-alerta.show{display:block}
 
   .empty{text-align:center;padding:60px 20px;color:var(--texto-sec)}
   .empty .big{font-family:'Cormorant Garamond',serif;font-style:italic;font-size:26px;color:var(--texto);margin-bottom:6px}
@@ -221,10 +247,12 @@
           <option value="enviado">Enviado</option>
           <option value="aprobado">Aprobado</option>
           <option value="rechazado">Rechazado</option>
+          <option value="__saldo">Con saldo pendiente</option>
         </select>
         <button class="btn btn-primary btn-sm" data-action="new">+ Nuevo presupuesto</button>
       </div>
     </div>
+    <div class="por-cobrar" id="por-cobrar"></div>
     <div class="grid" id="list-grid"></div>
   </section>
 
@@ -335,6 +363,41 @@
             <button class="btn btn-primary" data-action="save">Guardar presupuesto</button>
             <button class="btn btn-ghost btn-sm" data-action="print">🖨 Imprimir / PDF</button>
             <button class="btn btn-ghost btn-sm" data-action="excel">⬇ Exportar Excel</button>
+          </div>
+        </div>
+
+        <div class="panel cobros" id="cobros-panel" hidden>
+          <h3>Cobros</h3>
+          <p class="cobros-hint" id="cobros-hint"></p>
+          <div id="cobros-body" hidden>
+            <div class="cobros-lista" id="cobros-rows"></div>
+            <div class="cobros-vacio" id="cobros-vacio">Todavía no registraste cobros.</div>
+            <form class="cobro-form" id="cobro-form" hidden>
+              <div class="row2">
+                <div class="field"><label for="cb-fecha">Fecha</label><input type="date" id="cb-fecha" required></div>
+                <div class="field"><label for="cb-monto">Monto (ARS)</label><input type="number" id="cb-monto" min="0" step="0.01" required></div>
+              </div>
+              <div class="field"><label for="cb-medio">Medio</label>
+                <select id="cb-medio">
+                  <option value="transferencia">Transferencia</option>
+                  <option value="efectivo">Efectivo</option>
+                  <option value="MP">Mercado Pago</option>
+                  <option value="otro">Otro</option>
+                </select>
+              </div>
+              <div class="field"><label for="cb-nota">Nota</label><input type="text" id="cb-nota" maxlength="200" placeholder="Ej: anticipo 50 %"></div>
+              <div class="acciones">
+                <button type="submit" class="btn btn-primary btn-sm" id="cb-submit">Guardar cobro</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-action="cobro-cancelar">Cancelar</button>
+              </div>
+            </form>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="cobro-nuevo" id="cb-nuevo">+ Registrar cobro</button>
+            <div class="cobros-resumen">
+              <div class="line"><span>Total</span><span id="cb-total">$0</span></div>
+              <div class="line"><span>Cobrado</span><span id="cb-cobrado">$0</span></div>
+              <div class="line grand"><span>Saldo</span><span id="cb-saldo">$0</span></div>
+            </div>
+            <div class="cobro-alerta" id="cb-anticipo"></div>
           </div>
         </div>
       </aside>
@@ -545,7 +608,9 @@ function presupuestosFiltrados(){
   var txt = (document.getElementById('f-text').value||'').toLowerCase().trim();
   var est = document.getElementById('f-estado').value;
   return presupuestos.filter(function(p){
-    if(est && p.estado!==est) return false;
+    if(est==='__saldo'){
+      if(!(p.estado==='aprobado' && calcCobro(p).saldo>0)) return false;
+    }else if(est && p.estado!==est) return false;
     if(txt){
       var hay = (p.numero||'')+' '+(p.clienteNombre||'')+' '+(p.clienteEmpresa||'');
       if(hay.toLowerCase().indexOf(txt)<0) return false;
@@ -554,8 +619,22 @@ function presupuestosFiltrados(){
   });
 }
 
+function renderPorCobrar(){
+  var box = document.getElementById('por-cobrar');
+  var total = 0, n = 0;
+  presupuestos.forEach(function(p){
+    if(p.estado!=='aprobado') return;
+    var c = calcCobro(p);
+    if(c.saldo>0){ total += c.saldo; n++; }
+  });
+  if(n===0){ box.classList.remove('show'); box.textContent=''; return; }
+  box.innerHTML = 'Por cobrar: <b>'+ars(total)+'</b> · '+n+(n===1?' presupuesto':' presupuestos');
+  box.classList.add('show');
+}
+
 function renderList(){
   var grid = document.getElementById('list-grid');
+  renderPorCobrar();
   var data = presupuestosFiltrados();
   document.getElementById('list-count').textContent =
     presupuestos.length + (presupuestos.length===1?' presupuesto':' presupuestos') +
@@ -580,6 +659,7 @@ function renderList(){
       '<div class="meta">'+esc(p.fecha||'')+' · validez '+esc(p.validezDias||15)+' días</div>'+
       '<div class="pcard-actions">'+
         '<span class="chip '+esc(p.estado||'borrador')+'">'+esc(p.estado||'borrador')+'</span>'+
+        chipCobroHTML(p)+
         '<button class="btn btn-ghost btn-sm" data-action="edit" data-id="'+esc(p.id)+'">Abrir</button>'+
         '<button class="btn btn-ghost btn-sm" data-action="dup" data-id="'+esc(p.id)+'">Duplicar</button>'+
         '<button class="btn btn-ghost btn-sm" data-action="del" data-id="'+esc(p.id)+'">Eliminar</button>'+
@@ -603,6 +683,35 @@ function calcTotales(p){
   var total = brutoArs*(1-desc/100);
   var deposito = total*((Number(p.depositoPct)||0)/100);
   return {sArs:sArs, sUsd:sUsd, usdEnArs:sUsd*cot, bruto:brutoArs, total:total, deposito:deposito};
+}
+
+/* ---- cobros (pagos[] guardado; total, cobrado y saldo calculados) ---- */
+var MEDIO_LABEL = {transferencia:'Transferencia', efectivo:'Efectivo', MP:'Mercado Pago', otro:'Otro'};
+var COBRO_LABEL = {sin:'Sin cobrar', parcial:'Parcial', cobrado:'Cobrado'};
+function redondear(n){ return Math.round((Number(n)||0)*100)/100; }
+function calcCobro(p){
+  var t = calcTotales(p);
+  var total = redondear(t.total);
+  var cobrado = redondear((p.pagos||[]).reduce(function(s,x){ return s+(Number(x.monto)||0); }, 0));
+  var saldo = redondear(total - cobrado);
+  var estado = cobrado<=0 ? 'sin' : (saldo<=0 ? 'cobrado' : 'parcial');
+  var deposito = redondear(t.deposito);
+  var anticipoPendiente = (deposito>0 && cobrado<deposito) ? redondear(deposito - cobrado) : 0;
+  return {total:total, cobrado:cobrado, saldo:saldo, estado:estado, anticipoPendiente:anticipoPendiente};
+}
+function chipCobroHTML(p){
+  if(p.estado!=='aprobado') return '';
+  var c = calcCobro(p);
+  return '<span class="chip cobro-'+c.estado+'">'+COBRO_LABEL[c.estado]+'</span>'+
+    (c.saldo>0 ? '<span class="saldo">Saldo '+ars(c.saldo)+'</span>' : '');
+}
+function hoyLocal(){
+  var d = new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function fechaCorta(iso){
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');
+  return m ? m[3]+'/'+m[2]+'/'+m[1] : (iso||'');
 }
 
 /* ============================================================
@@ -716,6 +825,126 @@ function renderTotales(){
   document.getElementById('t-usdars').textContent = ars(t.usdEnArs);
   document.getElementById('t-total').textContent = ars(t.total);
   document.getElementById('t-deposito').textContent = ars(t.deposito);
+  renderResumenCobro();
+}
+
+/* estado con el que está guardado el presupuesto (no el del select sin guardar) */
+function estadoGuardado(){
+  if(!current || !current.id) return null;
+  var p = presupuestos.find(function(x){ return x.id===current.id; });
+  return p ? (p.estado||'borrador') : (current.estado||'borrador');
+}
+
+function renderCobros(){
+  var hint = document.getElementById('cobros-hint');
+  var body = document.getElementById('cobros-body');
+  if(!current) return;
+  var pagos = current.pagos||[];
+  var aprobado = estadoGuardado()==='aprobado';
+  var panel = document.getElementById('cobros-panel');
+  var visible = !!current.id && (aprobado || pagos.length>0);
+  panel.hidden = !visible; body.hidden = !visible;
+  panel.parentNode.classList.toggle('con-cobros', visible);
+  if(!visible) return;
+  hint.hidden = aprobado;
+  if(!aprobado) hint.textContent = 'Este presupuesto no está Aprobado: se muestran los cobros ya cargados.';
+  body.hidden = false;
+  document.getElementById('cb-nuevo').hidden = !aprobado || !document.getElementById('cobro-form').hidden;
+
+  var tb = document.getElementById('cobros-rows');
+  tb.innerHTML = '';
+  var orden = pagos.map(function(pg, i){ return {pg:pg, i:i}; });
+  orden.sort(function(a,b){ return (a.pg.fecha||'').localeCompare(b.pg.fecha||''); });
+  orden.forEach(function(o){
+    var row = document.createElement('div');
+    row.className = 'cobro-row';
+    row.innerHTML =
+      '<div class="cuando">'+esc(fechaCorta(o.pg.fecha))+' <small>· '+esc(MEDIO_LABEL[o.pg.medio]||o.pg.medio||'')+'</small></div>'+
+      '<div class="monto">'+ars(Number(o.pg.monto)||0)+'</div>'+
+      '<button type="button" class="del-row" data-action="cobro-del" data-idx="'+o.i+'" title="Borrar cobro">×</button>'+
+      (o.pg.nota ? '<div class="nota">'+esc(o.pg.nota)+'</div>' : '');
+    tb.appendChild(row);
+  });
+  document.getElementById('cobros-vacio').hidden = pagos.length>0;
+  renderResumenCobro();
+}
+
+function renderResumenCobro(){
+  if(!current || document.getElementById('cobros-body').hidden) return;
+  var c = calcCobro(current);
+  document.getElementById('cb-total').textContent = ars(c.total);
+  document.getElementById('cb-cobrado').textContent = ars(c.cobrado);
+  document.getElementById('cb-saldo').textContent = ars(Math.max(c.saldo,0)) + (c.saldo<0 ? ' (a favor del cliente: '+ars(-c.saldo)+')' : '');
+  var al = document.getElementById('cb-anticipo');
+  if(estadoGuardado()==='aprobado' && c.anticipoPendiente>0){
+    al.textContent = 'Anticipo pendiente: '+ars(c.anticipoPendiente);
+    al.classList.add('show');
+  }else{ al.textContent=''; al.classList.remove('show'); }
+}
+
+function abrirFormCobro(){
+  var f = document.getElementById('cobro-form');
+  document.getElementById('cb-fecha').value = hoyLocal();
+  var c = calcCobro(current);
+  var sugerido = c.anticipoPendiente>0 ? c.anticipoPendiente : Math.max(c.saldo,0);
+  document.getElementById('cb-monto').value = sugerido>0 ? sugerido : '';
+  document.getElementById('cb-medio').value = 'transferencia';
+  document.getElementById('cb-nota').value = (c.cobrado<=0 && c.anticipoPendiente>0) ? 'Anticipo' : '';
+  f.hidden = false;
+  document.getElementById('cb-nuevo').hidden = true;
+  document.getElementById('cb-monto').focus();
+}
+function cerrarFormCobro(){
+  document.getElementById('cobro-form').hidden = true;
+  renderCobros();
+}
+
+/* escribe solo pagos[] en el documento: no pasa por "Guardar presupuesto" */
+function escribirPagos(nuevos, okMsg){
+  if(!firebaseReady){ showToast('Sin conexión a Firebase.', 'err'); return Promise.reject(new Error('sin firebase')); }
+  if(!current || !current.id){ showToast('Guardá el presupuesto antes de registrar cobros.', 'err'); return Promise.reject(new Error('sin id')); }
+  var btn = document.getElementById('cb-submit'); btn.disabled = true;
+  return dataCol('presupuestos_pca').doc(current.id).update({
+    pagos: nuevos,
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  }).then(function(){
+    current.pagos = nuevos;
+    btn.disabled = false;
+    showToast(okMsg, 'ok');
+  }).catch(function(err){
+    btn.disabled = false;
+    console.error(err);
+    showToast('No se pudo guardar el cobro. '+(err.message||''), 'err');
+    throw err;
+  });
+}
+
+document.getElementById('cobro-form').addEventListener('submit', function(e){
+  e.preventDefault();
+  try{
+    var fecha = document.getElementById('cb-fecha').value;
+    var monto = redondear(document.getElementById('cb-monto').value);
+    var medio = document.getElementById('cb-medio').value;
+    var nota = document.getElementById('cb-nota').value.trim();
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha)){ showToast('Elegí la fecha del cobro.', 'err'); return; }
+    if(!(monto>0)){ showToast('El monto tiene que ser mayor que 0.', 'err'); return; }
+    if(!MEDIO_LABEL[medio]){ showToast('Elegí el medio de pago.', 'err'); return; }
+    var nuevos = (current.pagos||[]).map(function(x){ return {fecha:x.fecha, monto:Number(x.monto)||0, medio:x.medio, nota:x.nota||''}; });
+    nuevos.push({fecha:fecha, monto:monto, medio:medio, nota:nota});
+    escribirPagos(nuevos, 'Cobro de '+ars(monto)+' registrado.').then(cerrarFormCobro, function(){});
+  }catch(err){
+    console.error(err); showToast('Error inesperado al registrar el cobro.', 'err');
+  }
+});
+
+function borrarCobro(idx){
+  var pg = (current.pagos||[])[idx];
+  if(!pg) return;
+  if(!confirm('¿Borrar el cobro de '+ars(Number(pg.monto)||0)+' del '+fechaCorta(pg.fecha)+'?')) return;
+  try{
+    var nuevos = current.pagos.filter(function(_, i){ return i!==idx; });
+    escribirPagos(nuevos, 'Cobro borrado.').then(renderCobros, function(){});
+  }catch(err){ console.error(err); showToast('Error al borrar el cobro.', 'err'); }
 }
 
 function syncCurrentFromInputs(){
@@ -802,6 +1031,7 @@ function duplicar(id){
   current.numero = nextNumero();
   current.fecha = new Date().toISOString().slice(0,10);
   current.estado = 'borrador';
+  current.pagos = [];
   current.items = current.items||[];
   abrirEditor();
   showToast('Copia creada como '+current.numero+'.', 'ok');
@@ -926,6 +1156,7 @@ function exportarExcel(){
    NAVEGACIÓN
    ============================================================ */
 function switchView(v){
+  if(v==='editor'){ document.getElementById('cobro-form').hidden = true; renderCobros(); }
   document.getElementById('view-list').classList.toggle('active', v==='list');
   document.getElementById('view-editor').classList.toggle('active', v==='editor');
   document.getElementById('nav-list').classList.toggle('active', v==='list');
@@ -948,6 +1179,9 @@ document.addEventListener('click', function(e){
   else if(a==='save'){ guardar(); }
   else if(a==='print'){ imprimir(); }
   else if(a==='excel'){ exportarExcel(); }
+  else if(a==='cobro-nuevo'){ abrirFormCobro(); }
+  else if(a==='cobro-cancelar'){ cerrarFormCobro(); }
+  else if(a==='cobro-del'){ borrarCobro(parseInt(el.getAttribute('data-idx'),10)); }
   else if(a==='toggle-calc'){ document.getElementById('calc-box').classList.toggle('open'); }
   else if(a==='add-libre'){
     current.items.push({concepto:'', cantidad:1, precioUnit:0, moneda:'ARS'});

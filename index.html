@@ -329,7 +329,7 @@
               </select>
             </div>
           </div>
-          <div class="field"><label>Notas / condiciones</label><textarea id="ed-notas" placeholder="Ej: 50% para iniciar, saldo contra entrega. Precios sujetos a actualización por inflación."></textarea></div>
+          <div class="field"><label>Notas / condiciones</label><textarea id="ed-notas" placeholder="Ej: 50 % al confirmar y 50 % antes de la implementación o la entrega, salvo otra modalidad indicada. Valores en pesos argentinos, fijos hasta el 31/03/2027, sin ajuste por inflación."></textarea></div>
 
           <div class="save-actions">
             <button class="btn btn-primary" data-action="save">Guardar presupuesto</button>
@@ -397,11 +397,15 @@ function showToast(msg, type){
   }, 2800);
 }
 
-/* ---- catálogo precargado (precios orientativos, editables al armar) ---- */
+/* ---- catálogo precargado (precios orientativos, editables al armar) ----
+   Fuente: Propuesta Comercial V3.1 (vigente hasta el 31/03/2027) y decisión del 26/11/2026.
+   Hora: lista $30.000 · lanzamiento $23.000 (−25 %, primeros 5 clientes) · piso $22.800. */
+var VIGENCIA_PRECIOS = '2027-03-31';
 var CATALOGO = {
   desarrollo: [
-    {concepto:'Hora de Vibe Coding', precio:18000},
-    {concepto:'Landing single-file', precio:320000},
+    {concepto:'Hora de Vibe Coding (lista)', precio:30000},
+    {concepto:'Hora de Vibe Coding (lanzamiento)', precio:23000},
+    {concepto:'Sitio simple (1 página, plantilla propia, hasta 2 rondas de cambios) · desde', precio:175000},
     {concepto:'Sitio institucional', precio:450000},
     {concepto:'Herramienta web a medida (single-file + Firebase)', precio:1200000},
     {concepto:'Dashboard / panel a medida', precio:1800000},
@@ -414,20 +418,25 @@ var CATALOGO = {
     {concepto:'Pack Autonomía PCA™ (Nivel 01 · base)', precio:280000},
     {concepto:'Mentoría Estratégica 1:1 (Nivel 01 · avanzada)', precio:450000},
     {concepto:'Arquitectura de Equipos (hasta 10 personas)', precio:750000},
-    {concepto:'Acompañamiento Mensual PCA™ (por mes)', precio:90000},
+    {concepto:'Acompañamiento Mensual PCA™ (por mes, incluye mantenimiento de circuitos)', precio:90000},
+    {concepto:'Pack Autonomía PCA™ + circuito de vencimientos (estudios · 3 pagos de $160.000)', precio:480000},
+    {concepto:'Circuito de vencimientos con alertas (precio cerrado, por circuito)', precio:370000},
+    {concepto:'Mantenimiento de circuito de vencimientos (por mes)', precio:30000},
     {concepto:'Cohorte Nodo PCA (institución)', precio:600000},
     {concepto:'Transformación Consciente (a medida)', precio:0},
     {concepto:'Alianza para Consultoras (a convenir)', precio:0},
     {concepto:'Hora de consultoría PCA™', precio:30000}
   ],
   community: [
-    {concepto:'Gestión mensual básica (2 redes, 12-15 piezas)', precio:220000},
+    {concepto:'CM Básico (por mes · 6 posts + historias)', precio:125000},
+    {concepto:'CM Estándar (por mes · 8 a 10 posts + historias + respuesta a mensajes)', precio:185000},
     {concepto:'Gestión full (estrategia + reels + métricas)', precio:550000},
     {concepto:'Pack 12 piezas Canva', precio:180000},
     {concepto:'Pack 20 piezas Canva', precio:280000},
     {concepto:'Reel editado (c/u)', precio:35000},
     {concepto:'Calendario editorial', precio:90000},
-    {concepto:'Hora de diseño', precio:12000}
+    {concepto:'Hora de diseño (lista)', precio:30000},
+    {concepto:'Hora de diseño (lanzamiento)', precio:23000}
   ]
 };
 var LINEA_LABEL = {desarrollo:'Desarrollo / Vibe Coding', consultoria:'Consultoría PCA™', community:'Community & Contenido'};
@@ -612,13 +621,25 @@ function nextNumero(){
   return prefix + String(max+1).padStart(3,'0');
 }
 
+/* Validez por defecto: los días que faltan hasta el fin de la vigencia de precios (mínimo 15). */
+function diasHastaVigencia(desde){
+  var d = Math.round((new Date(VIGENCIA_PRECIOS+'T00:00:00') - new Date(desde+'T00:00:00'))/86400000);
+  return d >= 15 ? d : 15;
+}
+function fechaVencimiento(fecha, dias){
+  var d = new Date((fecha||new Date().toISOString().slice(0,10))+'T00:00:00');
+  if(isNaN(d)) return '';
+  d.setDate(d.getDate() + (Number(dias)||0));
+  return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear();
+}
+
 function nuevoPresupuesto(){
   var hoy = new Date().toISOString().slice(0,10);
   current = {
-    id:null, numero:nextNumero(), fecha:hoy, validezDias:15,
+    id:null, numero:nextNumero(), fecha:hoy, validezDias:diasHastaVigencia(hoy),
     clienteNombre:'', clienteEmpresa:'', clienteEmail:'', clientePhone:'',
     linea:'desarrollo', items:[], cotizacionUSD:1400,
-    descuentoPct:0, depositoPct:50, notas:'50% para iniciar, saldo contra entrega. Precios sujetos a actualización por inflación.',
+    descuentoPct:0, depositoPct:50, notas:'50 % al confirmar y 50 % antes de la implementación o la entrega, salvo otra modalidad indicada. Valores en pesos argentinos, fijos hasta el 31/03/2027, sin ajuste por inflación.',
     estado:'borrador'
   };
   abrirEditor();
@@ -824,7 +845,7 @@ function construirPrint(){
       '<div class="pr-brand"><div class="eb">Talento Impulsa · PCA™</div>'+
         '<h1>Presupuesto</h1><div class="s">Productividad Consciente Aumentada</div></div>'+
       '<div class="pr-meta"><div class="n">'+esc(current.numero)+'</div>'+
-        'Fecha: '+esc(current.fecha)+'<br>Validez: '+esc(current.validezDias)+' días</div>'+
+        'Fecha: '+esc(current.fecha)+'<br>Válido hasta: '+esc(fechaVencimiento(current.fecha, current.validezDias))+'</div>'+
     '</div>'+
     '<div class="pr-cli"><b>Cliente</b>'+esc(current.clienteNombre)+
       (current.clienteEmpresa?' — '+esc(current.clienteEmpresa):'')+'<br>'+
@@ -867,6 +888,7 @@ function exportarExcel(){
       ['Número', current.numero],
       ['Fecha', current.fecha],
       ['Validez (días)', current.validezDias],
+      ['Válido hasta', fechaVencimiento(current.fecha, current.validezDias)],
       ['Cliente', current.clienteNombre],
       ['Empresa', current.clienteEmpresa],
       ['Email', current.clienteEmail],
